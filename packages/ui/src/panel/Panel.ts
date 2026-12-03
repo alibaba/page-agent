@@ -202,6 +202,7 @@ export class Panel {
 				'abort',
 				() => {
 					this.#removeTempCards()
+					this.#hideInputArea()
 					this.#isWaitingForUserAnswer = false
 					this.#userAnswerResolver = null
 					// reason is a DOMException AbortError (abort() takes no args).
