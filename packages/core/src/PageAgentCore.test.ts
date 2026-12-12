@@ -152,6 +152,33 @@ describe.concurrent('PageAgentCore lifecycle', () => {
 		})
 	})
 
+	describe('step limit', () => {
+		it('stops after exactly maxSteps steps', async () => {
+			const fetchMock = createFetchMock().mockImplementation(async () =>
+				agentResponse({ action: { noop: {} } })
+			)
+			const agent = createAgent(fetchMock, {
+				maxSteps: 2,
+				customTools: {
+					noop: tool({
+						description: 'Does nothing.',
+						inputSchema: z.object({}),
+						execute: async () => 'noop',
+					}),
+				},
+			})
+
+			const result = await agent.execute('never finishes')
+
+			expect(result).toMatchObject({
+				success: false,
+				data: 'Step count exceeded maximum limit',
+			})
+			expect(fetchMock).toHaveBeenCalledTimes(2)
+			expect(agent.history.filter((event) => event.type === 'step')).toHaveLength(2)
+		})
+	})
+
 	describe('stop', () => {
 		it('aborts the running task and keeps the agent reusable', async () => {
 			const fetchMock = createFetchMock()
