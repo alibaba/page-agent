@@ -93,6 +93,14 @@ export interface LLMConfig {
 	apiKey?: string
 
 	/**
+	 * API format served by `baseURL`.
+	 * - `chat-completions`: `POST {baseURL}/chat/completions`
+	 * - `responses`: `POST {baseURL}/responses`. No model-specific parameters are applied.
+	 * @default 'chat-completions'
+	 */
+	apiType?: 'chat-completions' | 'responses'
+
+	/**
 	 * @deprecated No longer a standard parameter; many models reject it outright.
 	 * Use `transformRequestBody` to set it only for models you've verified.
 	 */

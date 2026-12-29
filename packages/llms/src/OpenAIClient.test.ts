@@ -181,6 +181,128 @@ describe('OpenAIClient.invoke — success', () => {
 	})
 })
 
+// ---------- Responses API ----------
+
+describe('OpenAIClient.invoke — Responses API', () => {
+	const toolCallItem = {
+		type: 'function_call',
+		call_id: 'call_1',
+		name: 'greet',
+		arguments: '{"name":"Alice"}',
+	}
+
+	function message(part: Record<string, unknown>) {
+		return { type: 'message', role: 'assistant', content: [part] }
+	}
+
+	function setup(body: Record<string, unknown>, overrides: Partial<LLMConfig> = {}) {
+		const { client, fetchMock } = makeClient({ apiType: 'responses', ...overrides })
+		fetchMock.mockResolvedValue(jsonResponse({ status: 'completed', ...body }))
+		return { client, fetchMock }
+	}
+
+	it('sends a Responses request without chat-only model patches', async () => {
+		const { client, fetchMock } = setup(
+			{ output: [toolCallItem] },
+			{
+				model: 'gpt-5.1',
+				transformRequestBody: (body) => ({ ...body, reasoning: { effort: 'low' } }),
+			}
+		)
+		const messages = [{ role: 'user' as const, content: 'hi' }]
+		await client.invoke(messages, { greet: makeTool() }, signal, { toolChoiceName: 'greet' })
+
+		expect(fetchMock.mock.calls[0][0]).toBe('http://test.local/v1/responses')
+		expect(getSentBody(fetchMock)).toEqual({
+			model: 'gpt-5.1',
+			input: messages,
+			tools: [
+				{
+					type: 'function',
+					name: 'greet',
+					description: 'greet',
+					parameters: expect.objectContaining({ type: 'object' }),
+					strict: false,
+				},
+			],
+			tool_choice: { type: 'function', name: 'greet' },
+			parallel_tool_calls: false,
+			store: false,
+			reasoning: { effort: 'low' },
+		})
+	})
+
+	it('sends tool_choice "required" when no toolChoiceName is given', async () => {
+		const { client, fetchMock } = setup({ output: [toolCallItem] })
+		await client.invoke([], { greet: makeTool() }, signal)
+		expect(getSentBody(fetchMock).tool_choice).toBe('required')
+	})
+
+	it('returns toolCall, usage and the untouched raw response', async () => {
+		const body = {
+			output: [{ type: 'reasoning', summary: [] }, toolCallItem],
+			usage: {
+				input_tokens: 10,
+				input_tokens_details: { cached_tokens: 4 },
+				output_tokens: 5,
+				output_tokens_details: { reasoning_tokens: 3 },
+				total_tokens: 15,
+			},
+		}
+		const { client } = setup(body)
+		const result = await client.invoke([], { greet: makeTool() }, signal)
+
+		expect(result.toolCall).toEqual({ name: 'greet', args: { name: 'Alice' } })
+		expect(result.toolResult).toBe('hello Alice')
+		expect(result.usage).toEqual({
+			promptTokens: 10,
+			completionTokens: 5,
+			totalTokens: 15,
+			cachedTokens: 4,
+			reasoningTokens: 3,
+		})
+		expect(result.rawResponse).toEqual({ status: 'completed', ...body })
+	})
+
+	it('exposes text output to normalizeResponse as message.content', async () => {
+		const { client } = setup({ output: [message({ type: 'output_text', text: '{"name":"Bob"}' })] })
+		const result = await client.invoke([], { greet: makeTool() }, signal, {
+			normalizeResponse: (res) => toolCallBody('greet', res.choices[0].message.content),
+		})
+		expect(result.toolResult).toBe('hello Bob')
+	})
+
+	it.each([
+		[
+			'truncation',
+			{ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] },
+			InvokeErrorTypes.CONTEXT_LENGTH,
+		],
+		[
+			'content filtering',
+			{ status: 'incomplete', incomplete_details: { reason: 'content_filter' }, output: [] },
+			InvokeErrorTypes.CONTENT_FILTER,
+		],
+		[
+			'refusal',
+			{ output: [message({ type: 'refusal', refusal: 'no' })] },
+			InvokeErrorTypes.CONTENT_FILTER,
+		],
+		[
+			'failure',
+			{ status: 'failed', error: { message: 'model crashed' }, output: [] },
+			InvokeErrorTypes.SERVER_ERROR,
+		],
+		['a chat-completions body', toolCallBody('greet', {}), InvokeErrorTypes.INVALID_SCHEMA],
+	])('maps %s to an InvokeError', async (_, body, type) => {
+		const { client } = setup(body)
+		await expect(client.invoke([], { greet: makeTool() }, signal)).rejects.toMatchObject({
+			name: 'InvokeError',
+			type,
+		})
+	})
+})
+
 // ---------- HTTP errors ----------
 
 describe('OpenAIClient.invoke — HTTP errors', () => {

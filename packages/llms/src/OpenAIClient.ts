@@ -4,6 +4,7 @@
 import * as z from 'zod/v4'
 
 import { InvokeError, InvokeErrorTypes } from './errors'
+import { toChatCompletion, toResponsesRequest } from './responses'
 import type {
 	InvokeOptions,
 	InvokeResult,
@@ -44,7 +45,7 @@ export class OpenAIClient implements LLMClient {
 			toolChoice = { type: 'function', function: { name: options.toolChoiceName } }
 		}
 
-		const requestBody: Record<string, unknown> = {
+		let requestBody: Record<string, unknown> = {
 			model: this.config.model,
 			messages,
 			tools: openaiTools,
@@ -56,7 +57,10 @@ export class OpenAIClient implements LLMClient {
 			requestBody.temperature = this.config.temperature
 		}
 
-		modelPatch(requestBody, this.config.baseURL)
+		const useResponses = this.config.apiType === 'responses'
+		requestBody = useResponses
+			? toResponsesRequest(requestBody)
+			: modelPatch(requestBody, this.config.baseURL)
 
 		let transformedBody: Record<string, unknown> | undefined
 		try {
@@ -73,7 +77,8 @@ export class OpenAIClient implements LLMClient {
 		// 2. Call API
 		let response: Response
 		try {
-			response = await this.fetch(`${this.config.baseURL}/chat/completions`, {
+			const path = useResponses ? 'responses' : 'chat/completions'
+			response = await this.fetch(`${this.config.baseURL}/${path}`, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
@@ -139,7 +144,8 @@ export class OpenAIClient implements LLMClient {
 			)
 		}
 
-		const choice = data.choices?.[0]
+		const completion = useResponses ? toChatCompletion(data) : data
+		const choice = completion.choices?.[0]
 		if (!choice) {
 			throw new InvokeError(InvokeErrorTypes.INVALID_SCHEMA, 'No choices in response', data)
 		}
@@ -174,7 +180,9 @@ export class OpenAIClient implements LLMClient {
 		}
 
 		// Apply normalizeResponse if provided (for fixing format issues automatically)
-		const normalizedData = options?.normalizeResponse ? options.normalizeResponse(data) : data
+		const normalizedData = options?.normalizeResponse
+			? options.normalizeResponse(completion)
+			: completion
 		const normalizedChoice = (normalizedData as any).choices?.[0]
 
 		// Get tool name from response
@@ -256,11 +264,11 @@ export class OpenAIClient implements LLMClient {
 			},
 			toolResult,
 			usage: {
-				promptTokens: data.usage?.prompt_tokens ?? 0,
-				completionTokens: data.usage?.completion_tokens ?? 0,
-				totalTokens: data.usage?.total_tokens ?? 0,
-				cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens,
-				reasoningTokens: data.usage?.completion_tokens_details?.reasoning_tokens,
+				promptTokens: completion.usage?.prompt_tokens ?? 0,
+				completionTokens: completion.usage?.completion_tokens ?? 0,
+				totalTokens: completion.usage?.total_tokens ?? 0,
+				cachedTokens: completion.usage?.prompt_tokens_details?.cached_tokens,
+				reasoningTokens: completion.usage?.completion_tokens_details?.reasoning_tokens,
 			},
 			rawResponse: data,
 			rawRequest: finalRequestBody,

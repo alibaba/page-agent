@@ -100,6 +100,7 @@ export function parseLLMConfig(config: LLMConfig): ResolvedLLMConfig {
 		baseURL: config.baseURL,
 		model: config.model,
 		apiKey: config.apiKey || '',
+		apiType: config.apiType ?? 'chat-completions',
 		temperature: config.temperature,
 		maxRetries: config.maxRetries ?? 2,
 		transformRequestBody: config.transformRequestBody ?? ((requestBody) => requestBody),
