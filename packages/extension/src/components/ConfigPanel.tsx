@@ -28,6 +28,7 @@ interface ConfigPanelProps {
 
 export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 	const [baseURL, setBaseURL] = useState(config?.baseURL || DEMO_BASE_URL)
+	const [apiType, setApiType] = useState(config?.apiType ?? 'chat-completions')
 	const [model, setModel] = useState(config?.model || DEMO_MODEL)
 	const [apiKey, setApiKey] = useState(config?.apiKey)
 	const [language, setLanguage] = useState<LanguagePreference>(config?.language)
@@ -53,6 +54,7 @@ export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 	if (prevConfig !== config) {
 		setPrevConfig(config)
 		setBaseURL(config?.baseURL || DEMO_BASE_URL)
+		setApiType(config?.apiType ?? 'chat-completions')
 		setModel(config?.model || DEMO_MODEL)
 		setApiKey(config?.apiKey)
 		setLanguage(config?.language)
@@ -101,6 +103,7 @@ export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 			await onSave({
 				apiKey,
 				baseURL,
+				apiType,
 				model,
 				language,
 				maxSteps: maxSteps || undefined,
@@ -216,6 +219,21 @@ export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 					</a>
 				</div>
 			)}
+
+			<div className="flex flex-col gap-1.5">
+				<label htmlFor="api-type" className="text-xs text-muted-foreground">
+					API Type
+				</label>
+				<select
+					id="api-type"
+					value={apiType}
+					onChange={(e) => setApiType(e.target.value as typeof apiType)}
+					className="h-8 text-xs rounded-md border border-input bg-background px-2 cursor-pointer"
+				>
+					<option value="chat-completions">Chat Completions</option>
+					<option value="responses">Responses</option>
+				</select>
+			</div>
 
 			<div className="flex flex-col gap-1.5">
 				<label htmlFor="model" className="text-xs text-muted-foreground">

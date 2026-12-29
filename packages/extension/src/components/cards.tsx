@@ -144,7 +144,8 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 // Extract message content by role from raw request
 function extractPrompt(rawRequest: unknown, role: 'system' | 'user'): string | null {
-	const messages = (rawRequest as { messages?: { role: string; content?: unknown }[] })?.messages
+	const request = rawRequest as Record<string, { role: string; content?: unknown }[]> | undefined
+	const messages = request?.messages ?? request?.input
 	if (!messages) return null
 	if (!Array.isArray(messages)) return null
 	const msg =
