@@ -144,6 +144,14 @@ const result = await agent.execute('Fill in the form with test data')`}
 							description: 'LLM AK',
 						},
 						{
+							name: 'apiType',
+							type: "'chat-completions' | 'responses'",
+							defaultValue: "'chat-completions'",
+							description: isZh
+								? 'baseURL 提供的 API 格式。使用 OpenAI Responses API 时设为 "responses"，此时不会应用针对模型的参数适配。'
+								: 'API format served by baseURL. Set to "responses" for the OpenAI Responses API, which applies no model-specific parameters.',
+						},
+						{
 							name: 'maxRetries',
 							type: 'number',
 							defaultValue: '3',
