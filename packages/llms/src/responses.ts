@@ -2,12 +2,13 @@
  * Convert between Chat Completions and OpenAI Responses API formats
  */
 import { InvokeError, InvokeErrorTypes } from './errors'
+import type { Message } from './types'
 
 export function toResponsesRequest(chatRequest: Record<string, any>): Record<string, unknown> {
 	const { messages, tools, tool_choice: toolChoice, ...rest } = chatRequest
 	return {
 		...rest,
-		input: messages,
+		input: messages.flatMap(toInputItems),
 		// The Responses API rewrites tool schemas into strict mode unless `strict` is explicitly false
 		tools: tools.map((tool: any) => ({ type: tool.type, ...tool.function, strict: false })),
 		tool_choice: toolChoice.function
@@ -15,6 +16,21 @@ export function toResponsesRequest(chatRequest: Record<string, any>): Record<str
 			: toolChoice,
 		store: false,
 	}
+}
+
+function toInputItems({ role, content, tool_calls: toolCalls = [], tool_call_id }: Message) {
+	if (role === 'tool') {
+		return [{ type: 'function_call_output', call_id: tool_call_id, output: content ?? '' }]
+	}
+	return [
+		...(content ? [{ role, content }] : []),
+		...toolCalls.map((call) => ({
+			type: 'function_call',
+			call_id: call.id,
+			name: call.function.name,
+			arguments: call.function.arguments,
+		})),
+	]
 }
 
 export function toChatCompletion(response: any) {

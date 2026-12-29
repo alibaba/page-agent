@@ -238,6 +238,29 @@ describe('OpenAIClient.invoke — Responses API', () => {
 		expect(getSentBody(fetchMock).tool_choice).toBe('required')
 	})
 
+	it('converts tool-call history into linked input items', async () => {
+		const { client, fetchMock } = setup({ output: [toolCallItem] })
+		const call = { name: 'greet', arguments: '{"name":"Bob"}' }
+		await client.invoke(
+			[
+				{ role: 'user', content: 'hi' },
+				{
+					role: 'assistant',
+					content: null,
+					tool_calls: [{ id: 'call_0', type: 'function', function: call }],
+				},
+				{ role: 'tool', tool_call_id: 'call_0', content: 'hello Bob' },
+			],
+			{ greet: makeTool() },
+			signal
+		)
+		expect(getSentBody(fetchMock).input).toEqual([
+			{ role: 'user', content: 'hi' },
+			{ type: 'function_call', call_id: 'call_0', ...call },
+			{ type: 'function_call_output', call_id: 'call_0', output: 'hello Bob' },
+		])
+	})
+
 	it('returns toolCall, usage and the untouched raw response', async () => {
 		const body = {
 			output: [{ type: 'reasoning', summary: [] }, toolCallItem],
